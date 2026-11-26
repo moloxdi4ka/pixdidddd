@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Naruto Cats ASCII Matrix</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Courier New', monospace;
+            color: #0f0;
+        }
+        canvas {
+            display: block;
+        }
+        #ui {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            z-index: 10;
+            color: #ffb3c6;
+            font-size: 14px;
+            text-shadow: 0 0 5px #ffb3c6;
+            pointer-events: none;
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+    <div id="ui">Двигай мышью по экрану</div>
+    <canvas id="matrixCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('matrixCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+
+        // --- 1. Настройка матричного дождя ---
+        const fontSize = 14;
+        let columns = Math.floor(width / fontSize);
+        let drops = [];
+        const matrixChars = "アカサタナハマヤラワ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".split('');
+
+        for (let i = 0; i < columns; i++) {
+            drops[i] = Math.random() * -100;
+        }
+
+        // --- 2. Настройка ASCII-арта ---
+        const img = new Image();
+        img.crossOrigin = "Anonymous";
+        // Ссылка на картинку (замени на локальную 'cats.jpg' при загрузке на GitHub)
+        img.src = "https://i.ibb.co/68bXG6t/naruto-cats.jpg"; 
+
+        let asciiParticles = []; // Массив частиц (символов)
+        let imgLoaded = false;
+
+        // Настройки плотности
+        const targetWidth = 80; 
+        const chars = " .:-=+*#%@";
+
+        img.onload = function() {
+            imgLoaded = true;
+            initParticles();
+        };
+
+        img.onerror = function() {
+            document.getElementById('ui').innerText = "Ошибка загрузки картинки. Проверь ссылку.";
+        };
+
+        function initParticles() {
+            // Создаем временный холст для чтения пикселей
+            const tempCanvas = document.createElement('canvas');
+            const tCtx = tempCanvas.getContext('2d');
+            
+            const aspectRatio = img.height / img.width;
+            const targetHeight = Math.floor(targetWidth * aspectRatio * 0.55);
+            
+            tempCanvas.width = targetWidth;
+            tempCanvas.height = targetHeight;
+            tCtx.drawImage(img, 0, 0, targetWidth, targetHeight);
+            
+            const imageData = tCtx.getImageData(0, 0, targetWidth, targetHeight);
+            const pixels = imageData.data;
+            
+            // Центрируем картинку на экране
+            const startX = (width - (targetWidth * fontSize * 0.6)) / 2;
+            const startY = (height - (targetHeight * fontSize)) / 2;
+
+            asciiParticles = [];
+
+            for (let y = 0; y < targetHeight; y++) {
+                for (let x = 0; x < targetWidth; x++) {
+                    const offset = (y * targetWidth + x) * 4;
+                    const r = pixels[offset];
+                    const g = pixels[offset + 1];
+                    const b = pixels[offset + 2];
+                    const a = pixels[offset + 3];
+
+                    if (a < 128) continue; // Прозрачные пиксели пропускаем
+
+                    // Вычисляем яркость для выбора символа
+                    const brightness = (0.299 * r + 0.587 * g + 0.114 * b);
+                    const charIndex = Math.floor((brightness / 255) * (chars.length - 1));
+                    const char = chars[charIndex];
+
+                    // Начальные координаты (целевые)
+                    const targetX = startX + x * fontSize * 0.6;
+                    const targetY = startY + y * fontSize;
+
+                    // Создаем частицу
+                    asciiParticles.push({
+                        char: char,
+                        color: `rgb(${r},${g},${b})`,
+                        targetX: targetX,
+                        targetY: targetY,
+                        x: targetX + (Math.random() - 0.5) * 1000, // Разлетаются из ниоткуда
+                        y: targetY + (Math.random() - 0.5) * 1000,
+                        vx: 0,
+                        vy: 0
+                    });
+                }
+            }
+        }
+
+        // --- 3. Интерактивность (Мышка) ---
+        let mouse = { x: -1000, y: -1000 };
+        
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+        
+        window.addEventListener('mouseout', () => {
+            mouse.x = -1000;
+            mouse.y = -1000;
+        });
+
+        // --- 4. Анимация ---
+        function animate() {
+            // Эффект затухания для матрицы (создает шлейф)
+            ctx.fillStyle = "rgba(0, 0, 0, 0.1)";
+            ctx.fillRect(0, 0, width, height);
+
+            // Рисуем матричный дождь
+            ctx.font = fontSize + "px monospace";
+            for (let i = 0; i < drops.length; i++) {
+                const text = matrixChars[Math.floor(Math.random() * matrixChars.length)];
+                const x = i * fontSize;
+                const y = drops[i] * fontSize;
+
+                // Цвет дождя (тускло-зеленый)
+                ctx.fillStyle = "rgba(0, 255, 0, 0.15)";
+                ctx.fillText(text, x, y);
+
+                if (y > height && Math.random() > 0.975) {
+                    drops[i] = 0;
+                }
+                drops[i]++;
+            }
+
+            // Рисуем ASCII арт с физикой
+            if (imgLoaded) {
+                for (let i = 0; i < asciiParticles.length; i++) {
+                    const p = asciiParticles[i];
+                    
+                    // Физика притяжения к цели
+                    const dx = p.targetX - p.x;
+                    const dy = p.targetY - p.y;
+                    
+                    // Пружина (притяжение к целевой точке)
+                    const spring = 0.05;
+                    p.vx += dx * spring;
+                    p.vy += dy * spring;
+
+                    // Отталкивание от мыши
+                    const mdx = p.x - mouse.x;
+                    const mdy = p.y - mouse.y;
+                    const dist = Math.sqrt(mdx * mdx + mdy * mdy);
+                    
+                    if (dist < 150) {
+                        const force = (150 - dist) / 150;
+                        p.vx += (mdx / dist) * force * 10;
+                        p.vy += (mdy / dist) * force * 10;
+                    }
+
+                    // Трение
+                    p.vx *= 0.85;
+                    p.vy *= 0.85;
+
+                    // Обновление позиции
+                    p.x += p.vx;
+                    p.y += p.vy;
+
+                    // Рисуем символ
+                    ctx.fillStyle = p.color;
+                    ctx.font = fontSize + "px monospace";
+                    ctx.fillText(p.char, p.x, p.y);
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // Ресайз окна
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            columns = Math.floor(width / fontSize);
+            drops = [];
+            for (let i = 0; i < columns; i++) {
+                drops[i] = Math.random() * -100;
+            }
+            if (imgLoaded) initParticles(); // Пересчитываем позиции
+        });
+
+        // Запуск
+        animate();
+
+    </script>
+</body>
+</html>
